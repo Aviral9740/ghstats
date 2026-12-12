@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -41,4 +42,69 @@ func TestValidateRepo(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseRepoStats(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    RepoStats
+		wantErr bool
+	}{
+		{
+			name: "valid full JSON",
+			input: `{
+				"full_name": "meshery/meshery",
+				"description": "Cloud native manager",
+				"language": "Go",
+				"stargazers_count": 6500,
+				"forks_count": 2100,
+				"open_issues_count": 420,
+				"html_url": "https://github.com/meshery/meshery"
+			}`,
+			want: RepoStats{
+				FullName:    "meshery/meshery",
+				Description: "Cloud native manager",
+				Language:    "Go",
+				Stars:       6500,
+				Forks:       2100,
+				OpenIssues:  420,
+				HTMLURL:     "https://github.com/meshery/meshery",
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid partial JSON",
+			input: `{
+				"full_name": "golang/go",
+				"stargazers_count": 120000
+			}`,
+			want: RepoStats{
+				FullName: "golang/go",
+				Stars:    120000,
+			},
+			wantErr: false,
+		},
+		{
+			name:    "malformed JSON",
+			input:   `{bad json`,
+			wantErr: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseRepoStats(strings.NewReader(tc.input))
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("parseRepoStats() error = %v, wantErr %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				return
+			}
+			if tc.want != got {
+				t.Errorf("parseRepoStats(%+v) = %+v, want %+v", tc.input, got, tc.want)
+			}
+		})
+	}
+
 }
