@@ -108,3 +108,57 @@ func TestParseRepoStats(t *testing.T) {
 	}
 
 }
+
+func TestFormatRepoStats(t *testing.T) {
+	tests := []struct {
+		name  string
+		stats RepoStats
+		want  string
+	}{
+		{
+			name: "all fields populated",
+			stats: RepoStats{
+				FullName:    "meshery/meshery",
+				Description: "Cloud native manager",
+				Language:    "Go",
+				Stars:       6500,
+				Forks:       2100,
+				OpenIssues:  420,
+				HTMLURL:     "https://github.com/meshery/meshery",
+			},
+			want: "Repository:  meshery/meshery\n" +
+				"Description: Cloud native manager\n" +
+				"Language:    Go\n" +
+				"Stars:       6500\n" +
+				"Forks:       2100\n" +
+				"Open Issues: 420\n" +
+				"URL:         https://github.com/meshery/meshery\n",
+		},
+		{
+			name: "empty description and language default to N/A",
+			stats: RepoStats{
+				FullName:   "golang/go",
+				Stars:      120000,
+				Forks:      17000,
+				OpenIssues: 8000,
+				HTMLURL:    "https://github.com/golang/go",
+			},
+			want: "Repository:  golang/go\n" +
+				"Description: N/A\n" +
+				"Language:    N/A\n" +
+				"Stars:       120000\n" +
+				"Forks:       17000\n" +
+				"Open Issues: 8000\n" +
+				"URL:         https://github.com/golang/go\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := formatRepoStats(tc.stats)
+			if got != tc.want {
+				t.Errorf("got %+v\n, want %+v", got, tc.want)
+			}
+		})
+	}
+}

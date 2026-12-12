@@ -40,3 +40,22 @@ func parseRepoStats(r io.Reader) (RepoStats, error) {
 	}
 	return stats, nil
 }
+
+func formatRepoStats(stats RepoStats) string {
+	desc := stats.Description
+	lang := stats.Language
+	if desc == "" {
+		desc = "N/A"
+	}
+	if lang == "" {
+		lang = "N/A"
+	}
+	return fmt.Sprintf(
+		"Repository:  %s\n"+
+			"Description: %s\n"+
+			"Language:    %s\n"+
+			"Stars:       %d\n"+
+			"Forks:       %d\n"+
+			"Open Issues: %d\n"+
+			"URL:         %s\n", stats.FullName, desc, lang, stats.Stars, stats.Forks, stats.OpenIssues, stats.HTMLURL)
+}
