@@ -1,9 +1,11 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 )
 
@@ -58,4 +60,38 @@ func formatRepoStats(stats RepoStats) string {
 			"Forks:       %d\n"+
 			"Open Issues: %d\n"+
 			"URL:         %s\n", stats.FullName, desc, lang, stats.Stars, stats.Forks, stats.OpenIssues, stats.HTMLURL)
+}
+
+func fetchRepoStats(ctx context.Context, client *http.Client, baseURL, repo string) (RepoStats, error) {
+	owner, name, err := validateRepo(repo)
+	if err != nil {
+		return RepoStats{}, err
+	}
+	url := fmt.Sprintf("%s/repos/%s/%s", strings.TrimRight(baseURL, "/"), owner, name)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return RepoStats{}, fmt.Errorf("fetch repo %s: %w", repo, err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "ghstats-cli")
+	resp, err := client.Do(req)
+	if err != nil {
+		return RepoStats{}, fmt.Errorf("get repo %s: %w", repo, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		switch resp.StatusCode {
+		case http.StatusNotFound:
+			return RepoStats{}, fmt.Errorf("repository %q not found", repo)
+		case http.StatusForbidden:
+			return RepoStats{}, fmt.Errorf("fetch repo %s: forbidden(possible Github API rate limiting)", repo)
+		default:
+			return RepoStats{}, fmt.Errorf("fetch repo %s: unexpected status %d", repo, resp.StatusCode)
+		}
+	}
+	stats, err := parseRepoStats(resp.Body)
+	if err != nil {
+		return RepoStats{}, fmt.Errorf("fetch repo %s: %w", repo, err)
+	}
+	return stats, nil
 }

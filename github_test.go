@@ -1,8 +1,14 @@
 package main
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestValidateRepo(t *testing.T) {
@@ -158,6 +164,100 @@ func TestFormatRepoStats(t *testing.T) {
 			got := formatRepoStats(tc.stats)
 			if got != tc.want {
 				t.Errorf("got %+v\n, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFetchRepoStats(t *testing.T) {
+	tests := []struct {
+		name          string
+		statusCode    int
+		body          string
+		delay         time.Duration
+		timeout       time.Duration
+		want          RepoStats
+		wantErr       bool
+		wantErrSubstr string
+		wantDeadline  bool
+	}{
+		{
+			name:       "200 OK",
+			statusCode: http.StatusOK,
+			body: `{
+				"full_name": "meshery/meshery",
+				"description": "Cloud native manager",
+				"language": "Go",
+				"stargazers_count": 6500,
+				"forks_count": 2100,
+				"open_issues_count": 420,
+				"html_url": "https://github.com/meshery/meshery"
+			}`,
+			timeout: time.Second,
+			want: RepoStats{
+				FullName:    "meshery/meshery",
+				Description: "Cloud native manager",
+				Language:    "Go",
+				Stars:       6500,
+				Forks:       2100,
+				OpenIssues:  420,
+				HTMLURL:     "https://github.com/meshery/meshery",
+			},
+			wantErr: false,
+		},
+		{
+			name:          "404 Not Found",
+			statusCode:    http.StatusNotFound,
+			timeout:       time.Second,
+			wantErr:       true,
+			wantErrSubstr: "not found",
+		},
+		{
+			name:          "403 Forbidden",
+			statusCode:    http.StatusForbidden,
+			timeout:       time.Second,
+			wantErr:       true,
+			wantErrSubstr: "rate limit",
+		},
+		{
+			name:         "request timeout",
+			statusCode:   http.StatusOK,
+			delay:        150 * time.Millisecond,
+			timeout:      30 * time.Millisecond,
+			wantErr:      true,
+			wantDeadline: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if got := r.Header.Get("User-Agent"); got != "ghstats-cli" {
+					t.Errorf("User-Agent = %q, want %q", got, "ghstats-cli")
+				}
+				if tc.delay > 0 {
+					time.Sleep(tc.delay)
+				}
+				w.WriteHeader(tc.statusCode)
+				fmt.Fprint(w, tc.body)
+			}))
+			defer srv.Close()
+			ctx, cancel := context.WithTimeout(context.Background(), tc.timeout)
+			defer cancel()
+			got, err := fetchRepoStats(ctx, srv.Client(), srv.URL, "meshery/meshery")
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("fetchRepoStats() error = %v, want %v", err, tc.wantErr)
+			}
+			if tc.wantErr {
+				if tc.wantDeadline && !errors.Is(err, context.DeadlineExceeded) {
+					t.Errorf("fetchRepoStats() error = %v, want %v", err, context.DeadlineExceeded)
+				}
+				if tc.wantErrSubstr != "" && !strings.Contains(strings.ToLower(err.Error()), tc.wantErrSubstr) {
+					t.Errorf("fetchRepoStats() error = %q, want substring %q", err.Error(), tc.wantErrSubstr)
+				}
+				return
+			}
+			if got != tc.want {
+				t.Errorf("fetchRepoStats() = %+v, want %+v", got, tc.want)
 			}
 		})
 	}
